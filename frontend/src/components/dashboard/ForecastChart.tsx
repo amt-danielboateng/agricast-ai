@@ -1,153 +1,348 @@
 "use client";
 
+import React, { useMemo, useState } from "react";
 import {
   Area,
   CartesianGrid,
   ComposedChart,
   Line,
+  ReferenceDot,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
+import type { ForecastPoint, HistoricalPoint, YieldUnit } from "@/types/forecast";
 
-const forecastData = [
-  { year: 2009, observed: 1.68 },
-  { year: 2011, observed: 1.79 },
-  { year: 2013, observed: 1.72 },
-  { year: 2015, observed: 2.04 },
-  { year: 2017, observed: 1.95 },
-  { year: 2019, observed: 2.16 },
-  { year: 2021, observed: 2.01 },
-  { year: 2022, observed: 2.34 },
-  { year: 2023, observed: 2.43, forecast: 2.43, low: 2.43, band: 0.02 },
-  { year: 2024, forecast: 2.5, low: 2.33, band: 0.35 },
-  { year: 2025, forecast: 2.59, low: 2.38, band: 0.42 },
-  { year: 2026, forecast: 2.68, low: 2.42, band: 0.48 },
-];
+interface ForecastChartProps {
+  history: HistoricalPoint[];
+  forecast: ForecastPoint[];
+  simulatedForecast?: ForecastPoint[] | null;
+  unit?: YieldUnit;
+  title?: string;
+}
 
-const historyData = [
-  { year: 1961, value: 8.7 }, { year: 1965, value: 9.5 },
-  { year: 1970, value: 8.2 }, { year: 1975, value: 11.6 },
-  { year: 1980, value: 11.8 }, { year: 1985, value: 10.1 },
-  { year: 1990, value: 13.7 }, { year: 1995, value: 13.2 },
-  { year: 2000, value: 14.8 }, { year: 2005, value: 14.4 },
-  { year: 2010, value: 17.1 }, { year: 2013, value: 15.8 },
-  { year: 2016, value: 18.6 }, { year: 2018, value: 17.2 },
-  { year: 2020, value: 20.8 }, { year: 2021, value: 21.3 },
-  { year: 2022, value: 23.5 }, { year: 2023, value: 24.3 },
-];
+interface ChartDatum {
+  year: number;
+  isForecast: boolean;
+  historicalYield: number | null;
+  footnotes: string | null;
+  yieldP50: number | null;
+  yieldBand: [number, number] | null;
+  yieldP10: number | null;
+  yieldP90: number | null;
+  simYieldP50: number | null;
+  simProductionP50: number | null;
+  baseProductionP50: number | null;
+}
 
-const compareData = [
-  { year: 2009, ghana: 1.65, nigeria: 1.52, kenya: 1.49 },
-  { year: 2011, ghana: 1.79, nigeria: 1.61, kenya: 1.58 },
-  { year: 2013, ghana: 1.71, nigeria: 1.55, kenya: 1.74 },
-  { year: 2015, ghana: 2.02, nigeria: 1.82, kenya: 1.95 },
-  { year: 2017, ghana: 1.92, nigeria: 1.77, kenya: 1.85 },
-  { year: 2019, ghana: 2.19, nigeria: 1.82, kenya: 2.28 },
-  { year: 2021, ghana: 2.04, nigeria: 1.86, kenya: 2.17 },
-  { year: 2023, ghana: 2.43, nigeria: 1.92, kenya: 2.6 },
-  { year: 2026, ghana: 2.68, nigeria: 2.11, kenya: 2.92 },
-];
+const HG_TO_TONNES_PER_HA = 1e-4;
 
-const cropCompareData = [
-  { year: 2009, maize: 1.65, rice: 3.2, sorghum: 1.1 },
-  { year: 2011, maize: 1.79, rice: 3.3, sorghum: 1.15 },
-  { year: 2013, maize: 1.71, rice: 3.15, sorghum: 1.2 },
-  { year: 2015, maize: 2.02, rice: 3.55, sorghum: 1.25 },
-  { year: 2017, maize: 1.92, rice: 3.7, sorghum: 1.3 },
-  { year: 2019, maize: 2.19, rice: 3.85, sorghum: 1.32 },
-  { year: 2021, maize: 2.04, rice: 3.75, sorghum: 1.32 },
-  { year: 2023, maize: 2.43, rice: 4, sorghum: 1.4 },
-  { year: 2026, maize: 2.68, rice: 4.25, sorghum: 1.48 },
-];
+function convertYield(val: number | null | undefined, unit: YieldUnit): number | null {
+  if (val === null || val === undefined || Number.isNaN(val)) return null;
+  return unit === "tonnes/Ha" ? Number((val * HG_TO_TONNES_PER_HA).toFixed(4)) : Number(val.toFixed(1));
+}
 
-const backtestData = [
-  { year: 2014, observed: 2.04, predicted: 1.82, low: 1.55, band: 0.42 },
-  { year: 2015, observed: 1.99, predicted: 1.72, low: 1.48, band: 0.42 },
-  { year: 2016, observed: 2.1, predicted: 1.92, low: 1.64, band: 0.5 },
-  { year: 2017, observed: 1.91, predicted: 2.08, low: 1.79, band: 0.5 },
-  { year: 2018, observed: 2.22, predicted: 1.9, low: 1.65, band: 0.52 },
-  { year: 2019, observed: 2.08, predicted: 2.34, low: 2.02, band: 0.55 },
-  { year: 2020, observed: 2.3, predicted: 2.12, low: 1.82, band: 0.53 },
-  { year: 2021, observed: 2.24, predicted: 2.43, low: 2.1, band: 0.5 },
-  { year: 2022, observed: 2.31, predicted: 2.18, low: 1.86, band: 0.58 },
-  { year: 2023, observed: 2.42, predicted: 2.52, low: 2.2, band: 0.55 },
-];
+function formatNumber(val: number | null | undefined, unit: YieldUnit): string {
+  if (val === null || val === undefined || Number.isNaN(val)) return "—";
+  return unit === "tonnes/Ha"
+    ? val.toLocaleString(undefined, { maximumFractionDigits: 3 })
+    : val.toLocaleString(undefined, { maximumFractionDigits: 0 });
+}
 
-export function YieldChart() {
+interface CustomTooltipProps {
+  active?: boolean;
+  payload?: Array<{ payload: ChartDatum }>;
+  unit: YieldUnit;
+}
+
+function ForecastTooltip({ active, payload, unit }: CustomTooltipProps) {
+  if (!active || !payload || payload.length === 0) return null;
+  const d = payload[0].payload;
+
   return (
-    <ResponsiveContainer width="100%" height="100%">
-      <ComposedChart data={forecastData} margin={{ top: 10, right: 12, left: -18, bottom: 0 }}>
-        <CartesianGrid stroke="#e8eeeb" vertical={false} />
-        <XAxis dataKey="year" type="number" domain={[2009, 2026]} ticks={[2009, 2013, 2017, 2021, 2023, 2026]} tickLine={false} axisLine={false} tick={{ fill: "#718078", fontSize: 10 }} />
-        <YAxis domain={[0, 3.2]} ticks={[0, 1, 2, 3]} tickLine={false} axisLine={false} tick={{ fill: "#718078", fontSize: 10 }} />
-        <Tooltip formatter={(value) => [Number(value).toFixed(2), "Yield (tonnes/Ha)"]} labelFormatter={(label) => `Year ${label}`} />
-        <Area dataKey="low" stackId="range" stroke="none" fill="transparent" isAnimationActive={false} />
-        <Area dataKey="band" stackId="range" stroke="none" fill="#f3cda9" fillOpacity={0.45} isAnimationActive={false} />
-        <Line dataKey="observed" name="Observed" type="monotone" stroke="#2864ff" strokeWidth={2.2} dot={false} activeDot={{ r: 4 }} connectNulls />
-        <Line dataKey="forecast" name="Forecast P50" type="monotone" stroke="#e88725" strokeWidth={2.2} strokeDasharray="5 4" dot={false} connectNulls />
-      </ComposedChart>
-    </ResponsiveContainer>
+    <div className="rounded-lg border border-slate-200 bg-white p-3 text-xs shadow-md">
+      <div className="mb-1.5 flex items-center justify-between gap-4 border-b border-slate-100 pb-1">
+        <span className="font-mono text-sm font-semibold text-slate-900">{d.year}</span>
+        <span className="rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-600">
+          {d.isForecast ? "Forecast" : "Observed"}
+        </span>
+      </div>
+
+      {d.historicalYield !== null && (
+        <div className="flex justify-between gap-4 py-0.5">
+          <span className="text-slate-600">Observed Yield:</span>
+          <span className="font-mono font-semibold text-slate-900">
+            {formatNumber(d.historicalYield, unit)} {unit}
+          </span>
+        </div>
+      )}
+
+      {d.yieldP50 !== null && (
+        <>
+          <div className="flex justify-between gap-4 py-0.5">
+            <span className="text-emerald-700">Baseline P50:</span>
+            <span className="font-mono font-semibold text-emerald-800">
+              {formatNumber(d.yieldP50, unit)} {unit}
+            </span>
+          </div>
+          <div className="flex justify-between gap-4 py-0.5">
+            <span className="text-slate-500">P10–P90 Band:</span>
+            <span className="font-mono text-slate-700">
+              {formatNumber(d.yieldP10, unit)} – {formatNumber(d.yieldP90, unit)} {unit}
+            </span>
+          </div>
+        </>
+      )}
+
+      {d.simYieldP50 !== null && (
+        <div className="mt-1 border-t border-slate-100 pt-1">
+          <div className="flex justify-between gap-4 py-0.5">
+            <span className="text-amber-700">Scenario P50 Yield:</span>
+            <span className="font-mono font-semibold text-amber-800">
+              {formatNumber(d.simYieldP50, unit)} {unit}
+            </span>
+          </div>
+          {d.simProductionP50 !== null && (
+            <div className="flex justify-between gap-4 py-0.5">
+              <span className="text-slate-500">Scenario Prod. (P50):</span>
+              <span className="font-mono text-slate-800">
+                {d.simProductionP50.toLocaleString(undefined, { maximumFractionDigits: 0 })} t
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {d.footnotes && (
+        <div className="mt-1.5 rounded bg-amber-50 px-2 py-1 text-[11px] text-amber-900">
+          Footnote: <span className="font-mono">{d.footnotes}</span>
+        </div>
+      )}
+    </div>
   );
 }
 
-export function HistoryChart() {
-  return (
-    <ResponsiveContainer width="100%" height="100%">
-      <ComposedChart data={historyData} margin={{ top: 10, right: 14, left: -18, bottom: 0 }}>
-        <CartesianGrid stroke="#e8eeeb" vertical={false} />
-        <XAxis dataKey="year" type="number" domain={[1961, 2023]} ticks={[1961, 1970, 1980, 1990, 2000, 2010, 2023]} tickLine={false} axisLine={false} tick={{ fill: "#718078", fontSize: 10 }} />
-        <YAxis domain={[0, 30]} ticks={[0, 5, 10, 15, 20, 25, 30]} tickLine={false} axisLine={false} tick={{ fill: "#718078", fontSize: 10 }} />
-        <Tooltip formatter={(value) => [`${Number(value).toFixed(1)} Hg/Ha`, "Reported yield"]} labelFormatter={(label) => `Year ${label}`} />
-        <Line dataKey="value" type="monotone" stroke="#2864ff" strokeWidth={2.2} dot={false} activeDot={{ r: 4 }} />
-      </ComposedChart>
-    </ResponsiveContainer>
+export default function ForecastChart({
+  history,
+  forecast,
+  simulatedForecast = null,
+  unit: externalUnit,
+  title = "Crop Yield Trajectory & Uncertainty Band",
+}: ForecastChartProps) {
+  const [internalUnit, setInternalUnit] = useState<YieldUnit>("Hg/Ha");
+  const activeUnit = externalUnit ?? internalUnit;
+
+  const simByYear = useMemo(() => {
+    const map = new Map<number, ForecastPoint>();
+    if (simulatedForecast) {
+      for (const pt of simulatedForecast) {
+        map.set(pt.year, pt);
+      }
+    }
+    return map;
+  }, [simulatedForecast]);
+
+  const chartData = useMemo<ChartDatum[]>(() => {
+    const sortedHist = [...history].sort((a, b) => a.year - b.year);
+    const sortedFcst = [...forecast].sort((a, b) => a.year - b.year);
+    const lastHist = sortedHist[sortedHist.length - 1];
+
+    const histRows: ChartDatum[] = sortedHist.map((pt, idx) => {
+      const isLastHist = idx === sortedHist.length - 1 && sortedFcst.length > 0;
+      const firstFcst = sortedFcst[0];
+      const hYield = convertYield(pt.yield_hg_ha, activeUnit);
+
+      // Bridge the last observed point into the forecast fan so lines connect seamlessly
+      const bridgeP50 = isLastHist ? hYield : null;
+      const bridgeP10 = isLastHist && hYield !== null ? hYield : null;
+      const bridgeP90 = isLastHist && hYield !== null ? hYield : null;
+      const bridgeBand: [number, number] | null =
+        bridgeP10 !== null && bridgeP90 !== null ? [bridgeP10, bridgeP90] : null;
+      const bridgeSim = isLastHist && firstFcst ? hYield : null;
+
+      return {
+        year: pt.year,
+        isForecast: false,
+        historicalYield: hYield,
+        footnotes: pt.footnotes,
+        yieldP50: bridgeP50,
+        yieldBand: bridgeBand,
+        yieldP10: bridgeP10,
+        yieldP90: bridgeP90,
+        simYieldP50: bridgeSim,
+        simProductionP50: null,
+        baseProductionP50: pt.production_tonnes ?? null,
+      };
+    });
+
+    const fcstRows: ChartDatum[] = sortedFcst.map((pt) => {
+      const p10 = convertYield(pt.yield_p10, activeUnit);
+      const p50 = convertYield(pt.yield_p50, activeUnit);
+      const p90 = convertYield(pt.yield_p90, activeUnit);
+      const simPt = simByYear.get(pt.year);
+      const simP50 = simPt ? convertYield(simPt.yield_p50, activeUnit) : null;
+
+      return {
+        year: pt.year,
+        isForecast: true,
+        historicalYield: null,
+        footnotes: null,
+        yieldP50: p50,
+        yieldBand: p10 !== null && p90 !== null ? [p10, p90] : null,
+        yieldP10: p10,
+        yieldP90: p90,
+        simYieldP50: simP50,
+        simProductionP50: simPt ? simPt.production_p50 : null,
+        baseProductionP50: pt.production_p50,
+      };
+    });
+
+    return [...histRows, ...fcstRows];
+  }, [history, forecast, simByYear, activeUnit]);
+
+  const footnotePoints = useMemo(
+    () => chartData.filter((d) => !d.isForecast && d.footnotes && d.historicalYield !== null),
+    [chartData]
   );
-}
-
-export function ComparisonChart({ mode = "regions" }: { mode?: "regions" | "crops" }) {
-  const isCropComparison = mode === "crops";
-  const series = isCropComparison
-    ? [
-        { dataKey: "maize", name: "Maize", color: "#2864ff" },
-        { dataKey: "rice", name: "Rice", color: "#087857" },
-        { dataKey: "sorghum", name: "Sorghum", color: "#64748b" },
-      ]
-    : [
-        { dataKey: "ghana", name: "Ghana", color: "#2864ff" },
-        { dataKey: "nigeria", name: "Nigeria", color: "#64748b" },
-        { dataKey: "kenya", name: "Kenya", color: "#087857" },
-      ];
 
   return (
-    <ResponsiveContainer width="100%" height="100%">
-      <ComposedChart data={isCropComparison ? cropCompareData : compareData} margin={{ top: 10, right: 14, left: -18, bottom: 0 }}>
-        <CartesianGrid stroke="#e8eeeb" vertical={false} />
-        <XAxis dataKey="year" type="number" domain={[2009, 2026]} ticks={[2009, 2013, 2017, 2021, 2026]} tickLine={false} axisLine={false} tick={{ fill: "#718078", fontSize: 10 }} />
-        <YAxis domain={isCropComparison ? [0, 5] : [1, 3.5]} ticks={isCropComparison ? [0, 1, 2, 3, 4, 5] : [1, 1.5, 2, 2.5, 3, 3.5]} tickLine={false} axisLine={false} tick={{ fill: "#718078", fontSize: 10 }} />
-        <Tooltip formatter={(value) => [Number(value).toFixed(2), "Yield (tonnes/Ha)"]} labelFormatter={(label) => `Year ${label}`} />
-        {series.map((item) => (
-          <Line key={item.dataKey} dataKey={item.dataKey} name={item.name} type="monotone" stroke={item.color} strokeWidth={2} dot={false} />
-        ))}
-      </ComposedChart>
-    </ResponsiveContainer>
-  );
-}
+    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
+          <p className="text-xs text-slate-500">
+            Historical yield with FAO footnote markers, baseline P50, and shaded P10–P90 interval
+          </p>
+        </div>
 
-export function BacktestChart() {
-  return (
-    <ResponsiveContainer width="100%" height="100%">
-      <ComposedChart data={backtestData} margin={{ top: 10, right: 12, left: -18, bottom: 0 }}>
-        <CartesianGrid stroke="#e8eeeb" vertical={false} />
-        <XAxis dataKey="year" type="number" domain={[2014, 2023]} ticks={[2014, 2016, 2018, 2020, 2021, 2023]} tickLine={false} axisLine={false} tick={{ fill: "#718078", fontSize: 10 }} />
-        <YAxis domain={[1, 3]} ticks={[1, 1.5, 2, 2.5, 3]} tickLine={false} axisLine={false} tick={{ fill: "#718078", fontSize: 10 }} />
-        <Tooltip formatter={(value) => [Number(value).toFixed(2), "Yield (tonnes/Ha)"]} labelFormatter={(label) => `Year ${label}`} />
-        <Area dataKey="low" stackId="backtest" stroke="none" fill="transparent" isAnimationActive={false} />
-        <Area dataKey="band" stackId="backtest" stroke="none" fill="#f3cda9" fillOpacity={0.45} isAnimationActive={false} />
-        <Line dataKey="observed" name="Observed" type="monotone" stroke="#2864ff" strokeWidth={2.2} dot={{ r: 2, fill: "#fff", strokeWidth: 2 }} />
-        <Line dataKey="predicted" name="Predicted P50" type="monotone" stroke="#e88725" strokeWidth={2} strokeDasharray="5 4" dot={false} />
-      </ComposedChart>
-    </ResponsiveContainer>
+        <div className="flex items-center gap-3">
+          <div className="hidden items-center gap-3 text-[11px] text-slate-600 sm:flex">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-slate-800" />
+              Observed
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-emerald-600" />
+              P50 (P10–P90)
+            </span>
+            {simulatedForecast && simulatedForecast.length > 0 && (
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-0.5 w-3 border-t-2 border-dashed border-amber-600" />
+                Scenario P50
+              </span>
+            )}
+          </div>
+
+          {!externalUnit && (
+            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs font-mono">
+              {(["Hg/Ha", "tonnes/Ha"] as YieldUnit[]).map((u) => (
+                <button
+                  key={u}
+                  type="button"
+                  onClick={() => setInternalUnit(u)}
+                  className={`rounded-md px-2 py-1 transition ${
+                    activeUnit === u
+                      ? "bg-white font-semibold text-slate-900 shadow-2xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  {u}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="h-80 w-full">
+        <ResponsiveContainer width="100%" height="100%">
+          <ComposedChart data={chartData} margin={{ top: 12, right: 16, left: 8, bottom: 8 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+            <XAxis
+              dataKey="year"
+              tick={{ fontSize: 11, fill: "#475569" }}
+              tickLine={false}
+            />
+            <YAxis
+              tick={{ fontSize: 11, fill: "#475569" }}
+              tickLine={false}
+              axisLine={false}
+              tickFormatter={(v: number) => formatNumber(v, activeUnit)}
+              label={{
+                value: activeUnit,
+                angle: -90,
+                position: "insideLeft",
+                offset: 2,
+                style: { fontSize: 11, fill: "#64748B" },
+              }}
+            />
+            <Tooltip content={<ForecastTooltip unit={activeUnit} />} />
+
+            {/* P10–P90 Shaded Uncertainty Band */}
+            <Area
+              type="monotone"
+              dataKey="yieldBand"
+              stroke="none"
+              fill="#10B981"
+              fillOpacity={0.18}
+              isAnimationActive={false}
+              connectNulls={false}
+            />
+
+            {/* Historical Observed Yield */}
+            <Line
+              type="monotone"
+              dataKey="historicalYield"
+              stroke="#0F172A"
+              strokeWidth={2}
+              dot={false}
+              activeDot={{ r: 4 }}
+              isAnimationActive={false}
+              connectNulls={false}
+            />
+
+            {/* Baseline Forecast P50 */}
+            <Line
+              type="monotone"
+              dataKey="yieldP50"
+              stroke="#059669"
+              strokeWidth={2.25}
+              dot={{ r: 3, fill: "#059669" }}
+              activeDot={{ r: 5 }}
+              isAnimationActive={false}
+              connectNulls={false}
+            />
+
+            {/* Optional Scenario Simulation P50 */}
+            {simulatedForecast && simulatedForecast.length > 0 && (
+              <Line
+                type="monotone"
+                dataKey="simYieldP50"
+                stroke="#D97706"
+                strokeWidth={2}
+                strokeDasharray="5 4"
+                dot={{ r: 3, fill: "#D97706" }}
+                isAnimationActive={false}
+                connectNulls={false}
+              />
+            )}
+
+            {/* Footnote Markers on Historical Series */}
+            {footnotePoints.map((pt) => (
+              <ReferenceDot
+                key={`fn-${pt.year}`}
+                x={pt.year}
+                y={pt.historicalYield as number}
+                r={3.5}
+                fill="#F59E0B"
+                stroke="#FFFFFF"
+                strokeWidth={1}
+              />
+            ))}
+          </ComposedChart>
+        </ResponsiveContainer>
+      </div>
+    </div>
   );
 }

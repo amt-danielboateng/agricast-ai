@@ -1,0 +1,23 @@
+# Local Python environments
+.venv/
+venv/
+
+# Python cache and test artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local environment variables
+.env
+.env.*
+!.env.example
+
+# Generated runtime artifacts
+/artifacts/forecasts.parquet
+/artifacts/backtest_metrics.parquet
+/artifacts/models/
